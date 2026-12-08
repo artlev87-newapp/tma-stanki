@@ -2592,5 +2592,100 @@
   init();
 })();
 </script>
+<!-- Список обновлений: открывается нажатием на эмблему. Отдельный блок — основной код не трогаем. -->
+<script>
+(function () {
+  var CHANGELOG_API = 'https://script.google.com/macros/s/AKfycbwBEvSTi6_3zK4__Z3sHS_8jmezL2-wLUFtxC9e_bkBxdSzf8nJoR7yrxXDkrjuyZF4/exec';
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function tgInitData() {
+    return (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData) || '';
+  }
+
+  function fetchChangelog() {
+    var initData = tgInitData();
+    if (!initData) return Promise.resolve(window.APP_CHANGELOG || []);
+    return fetch(CHANGELOG_API, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'getChangelog', args: [initData] })
+    }).then(function (r) { return r.text(); }).then(function (t) {
+      var res = JSON.parse(t);
+      if (res && res.success && res.data && res.data.length) return res.data;
+      return window.APP_CHANGELOG || [];
+    }).catch(function () {
+      return window.APP_CHANGELOG || [];
+    });
+  }
+
+  function closeBox(overlay) {
+    if (overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay);
+  }
+
+  function renderList(list) {
+    var h = '<div style="display:flex;justify-content:space-between;align-items:flex-start;">' +
+      '<h2 style="margin:0;font-size:18px;">Что нового</h2>' +
+      '<button id="changelog-close" style="background:none;border:none;font-size:20px;color:#8a8a8a;line-height:1;padding:0;">✕</button>' +
+      '</div>';
+    if (!list || !list.length) {
+      h += '<div style="color:#8a8a8a;text-align:center;padding:18px 0;font-size:13.5px;">Список обновлений пока пуст — добавьте строки в лист «Обновления» в таблице</div>';
+    } else {
+      h += list.map(function (rel) {
+        var b = '<div style="border-bottom:1px solid #e3e7ec;padding:10px 0;">' +
+          '<div style="font-weight:700;font-size:13.5px;">' + esc(rel.date || '') +
+          (rel.tag ? '<span style="font-size:10.5px;font-weight:700;color:#fff;background:#2481cc;border-radius:8px;padding:2px 7px;margin-left:6px;">' + esc(rel.tag) + '</span>' : '') +
+          '</div>';
+        if (rel.items && rel.items.length) {
+          b += '<ul style="margin:6px 0 0;padding-left:18px;font-size:13.5px;">' +
+            rel.items.map(function (t) { return '<li style="margin-bottom:3px;">' + esc(t) + '</li>'; }).join('') +
+            '</ul>';
+        }
+        return b + '</div>';
+      }).join('');
+    }
+    h += '<button id="changelog-ok" style="display:block;width:100%;padding:13px;margin:12px 0 0;border:none;border-radius:12px;background:#2481cc;color:#fff;font-size:15px;font-weight:600;">Понятно</button>';
+    return h;
+  }
+
+  function openChangelog() {
+    var old = document.getElementById('changelog-overlay');
+    if (old) closeBox(old);
+
+    var overlay = document.createElement('div');
+    overlay.id = 'changelog-overlay';
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.55);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;';
+
+    var box = document.createElement('div');
+    box.style.cssText = 'background:#fff;border-radius:14px;width:100%;max-width:420px;max-height:82vh;overflow-y:auto;padding:16px 18px;color:#1a1a1a;';
+    box.innerHTML = '<div style="text-align:center;padding:20px;color:#8a8a8a;">Загрузка...</div>';
+    overlay.appendChild(box);
+    document.body.appendChild(overlay);
+
+    overlay.addEventListener('click', function (e) { if (e.target === overlay) closeBox(overlay); });
+
+    fetchChangelog().then(function (list) {
+      box.innerHTML = renderList(list);
+      var x = document.getElementById('changelog-close');
+      if (x) x.addEventListener('click', function () { closeBox(overlay); });
+      var ok = document.getElementById('changelog-ok');
+      if (ok) ok.addEventListener('click', function () { closeBox(overlay); });
+    });
+  }
+
+  document.addEventListener('click', function (e) {
+    var logo = e.target.closest && e.target.closest('.header-logo-badge');
+    if (!logo) return;
+    e.preventDefault();
+    e.stopPropagation();
+    openChangelog();
+  });
+})();
+</script>
+
 </body>
 </html>
